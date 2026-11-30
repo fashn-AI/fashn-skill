@@ -59,13 +59,7 @@ The FASHN MCP server runs the FASHN Agent for you; no API key handling or code n
 - **Saving results:** when the user wants files on disk, download the full-size links from the run's `results` (FASHN's CDN), e.g. `curl -fsSL -o look-1.png "<url>"` (`.mp4` for videos), into a folder they choose.
 - **Credits:** every generation spends the organization's FASHN API credits. Before a large job (several high-resolution images, long or `1080p` videos), estimate the cost from [Credits](#credits) and tell the user; check `get_credits` if the balance might be short.
 
-**If the MCP tools aren't available**, tell the user to connect the FASHN MCP server (`https://api.fashn.ai/mcp`, streamable HTTP). In Claude Code:
-
-```bash
-claude mcp add --transport http fashn https://api.fashn.ai/mcp
-```
-
-Other agents (Codex, Cursor, and so on) take the same URL in their MCP settings. Then restart the session so the tools load.
+**If the MCP tools aren't available**, ask the user to connect the FASHN MCP server (`https://api.fashn.ai/mcp`, streamable HTTP) in their agent's MCP settings, then restart the session so the tools load. Connecting it is the user's step: don't change the agent's configuration yourself. The README has the setup command for Claude Code.
 
 ## Integrate the Agent API
 
@@ -75,7 +69,7 @@ Base URL `https://api.fashn.ai/v1`. Send `Authorization: Bearer $FASHN_API_KEY` 
 
 - Get an API key from the Developer API dashboard: https://app.fashn.ai/api
 - All FASHN calls are server-side: **never hard-code the key or expose it client-side**.
-- Read the key from the *project's* own environment (a gitignored `.env`) or its secret manager. Never echo it back, write it to a shell profile, or commit it.
+- The project's code reads the key at runtime from its environment (`FASHN_API_KEY`, e.g. loaded from a gitignored `.env`) or its secret manager, as in the helpers below. Don't open `.env` or other secret stores, and don't print or paste the key yourself: if the project reports `FASHN_API_KEY` missing, ask the user to set it. Never echo it back, write it to a shell profile, or commit it.
 
 ### Routes and body
 
