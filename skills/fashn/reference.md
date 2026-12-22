@@ -30,22 +30,19 @@ All parameters are **top-level JSON fields** (no `model_name` / `inputs` wrapper
 | `images` | (URL \| data URI)[] | | Up to 6, in the order the prompt refers to them. Default `[]` (prompt only) |
 | `aspect_ratio` | `1:1`\|`2:3`\|`3:2`\|`3:4`\|`4:3`\|`4:5`\|`5:4`\|`9:16`\|`16:9`\|`21:9` | | Default: Agent chooses (an edit keeps the source frame) |
 | `resolution` | `1k`\|`2k`\|`3k`\|`4k` | | ~1 / 4 / 9 / 16 MP. Default `1k`. Some images are made and billed at `2k` when `3k`/`4k` is requested |
-| `generation_mode` | `fast`\|`balanced`\|`quality` | | Applies to every generated image. Default `balanced` |
 | `return_base64` | bool | | Results as `data:image/png;base64,...`. Images are **still stored on the CDN for three days**. Default `false` |
 
 What it can do: generate or edit images (try-on, product-to-model, model creation and swap, background changes, packshots, transparent images), upscale, and remove backgrounds. Each is one operation; the Agent inspecting its own results is not. It makes images only: a video request fails with `NoImageGenerated`.
 
-Timing: about 40 s for one image at defaults; multi-step requests take longer (a four-look lookbook at `2k`/`quality` takes about 5 min).
+Timing: about 40 s for one image at defaults; multi-step requests take longer (a four-look lookbook at `2k` takes several minutes).
 
 **Credits** (per generated image):
 
-| `generation_mode` \ `resolution` | `1k` | `2k` | `3k` | `4k` |
+| `resolution` | `1k` | `2k` | `3k` | `4k` |
 |---|---|---|---|---|
-| `fast` | 1 | 1 | 1 | 1 |
-| `balanced` | 1 | 2 | 3 | 3 |
-| `quality` | 2 | 3 | 4 | 4 |
+| Credits | 1 | 2 | 3 | 3 |
 
-An upscale or background removal costs 1. A request costs the sum of its operations, intermediate images included, so at most 32 (8 operations × 4).
+An upscale or background removal costs 1. A request costs the sum of its operations, intermediate images included, so at most 24 (8 operations × 3).
 
 ### Agent Videos: `/v1/agent/videos`
 
@@ -145,10 +142,10 @@ Base64 input images are stored privately while the run uses them and deleted aft
 
 - The Agent never asks back; when a prompt is unclear it guesses. State framing, background, pose, angle, and how many outputs.
 - It adds no steps you didn't ask for (no automatic upscale or variations). Ask for them in the prompt.
-- Use `generation_mode: "fast"` for drafts, `"quality"` with a higher `resolution` for final assets.
+- Use the default `1k` for drafts and a higher `resolution` for final assets.
 - A larger catalog than 6 inputs / 8 outputs needs several requests; they can run in parallel up to your concurrency limit.
 - Example (catalog): `"Put each garment from images 2 to 4 on the model from image 1, one image per garment. Full body, front view, plain light gray studio background, the same pose and lighting in every image."`
-- Example (lookbook): `"Make a lookbook of four full body photos. Image 1 is the model, image 2 is the location, and images 3 to 6 are four outfits, one per look. Make look 1 first. Then make looks 2, 3 and 4, each one directly from look 1, in a different pose, head angle and expression. In every look, use the face from image 1, so the model matches image 1 exactly."` (2k, quality, 2:3: about 12 credits.)
+- Example (lookbook): `"Make a lookbook of four full body photos. Image 1 is the model, image 2 is the location, and images 3 to 6 are four outfits, one per look. Make look 1 first. Then make looks 2, 3 and 4, each one directly from look 1, in a different pose, head angle and expression. In every look, use the face from image 1, so the model matches image 1 exactly."` (2k, 2:3: about 8 credits.)
 - Example (video): `"The model turns slowly to show the dress from every side"` with one on-model image as the start frame.
 - More: https://docs.fashn.ai/getting-started/agent-quickstart and https://help.fashn.ai/usage-guides/prompting-in-fashn.
 

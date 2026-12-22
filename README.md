@@ -1,8 +1,19 @@
-# FASHN Agent Skill
+# FASHN Agent Skills
 
-An [agent skill](https://www.skills.sh/docs) that teaches coding agents (Claude Code, Codex, Cursor, and more) how to use the **[FASHN](https://fashn.ai) Agent**: send a plain-language prompt plus up to 6 images, and get back on-model photos, virtual try-ons, packshots, catalog images, lookbooks, and fashion videos.
+[Agent skills](https://www.skills.sh/docs) that teach AI agents (Claude Code, Codex, Cursor, and more) how to use the **[FASHN](https://fashn.ai) Agent**: send a plain-language prompt plus up to 6 images, and get back on-model photos, virtual try-ons, packshots, catalog images, lookbooks, and fashion videos.
 
-The skill does two jobs:
+## Skills
+
+| Skill | Use it to |
+|---|---|
+| [`fashion-product-photography`](skills/fashion-product-photography/SKILL.md) | Turn flat lays, hanger, or mannequin photos into on-model product photos |
+| [`ghost-mannequin`](skills/ghost-mannequin/SKILL.md) | Make ghost mannequin photos, packshots, and flat lays |
+| [`virtual-try-on`](skills/virtual-try-on/SKILL.md) | Dress the person in a photo in another garment |
+| [`fashion-lookbook`](skills/fashion-lookbook/SKILL.md) | Shoot a collection on one model, in one place |
+| [`ai-fashion-model`](skills/ai-fashion-model/SKILL.md) | Create an AI fashion model and reuse it |
+| [`fashn`](skills/fashn/SKILL.md) | Do any of the above, or build the FASHN Agent API into a project |
+
+The first five generate through the FASHN MCP server and need no code or API key. The `fashn` skill does two jobs:
 
 - **Generate now**: make images and videos in the conversation through the **FASHN MCP** server, with prompting, cost, and file-handling guidance.
 - **Integrate**: write code against the **FASHN Agent API** (REST) for an app, script, or pipeline.
@@ -14,7 +25,7 @@ The skill does two jobs:
 | Agent Images (`/v1/agent/images`) | On-model photos, virtual try-ons, model swaps, packshots, catalog images, lookbooks, edits, background removal, upscales |
 | Agent Videos (`/v1/agent/videos`) | On-model videos, product clips, transitions between looks (4 to 15 s, optional sound) |
 
-The skill knows every parameter, the run and poll flow, webhooks, credits, limits, and errors, plus how to write prompts the Agent handles well. FASHN's single-task endpoints (e.g. `tryon-max`) are covered in the reference for the few cases that still need them.
+The `fashn` skill knows every parameter, the run and poll flow, webhooks, credits, limits, and errors, plus how to write prompts the Agent handles well. FASHN's single-task endpoints (e.g. `tryon-max`) are covered in the reference for the few cases that still need them.
 
 ## Install
 
@@ -29,6 +40,9 @@ The CLI auto-detects which coding agents you have installed and configures the s
 Useful flags:
 
 ```bash
+# Install one skill
+npx skills add fashn-ai/fashn-skill --skill ghost-mannequin
+
 # Install only for specific agents
 npx skills add fashn-ai/fashn-skill -a claude-code -a codex
 

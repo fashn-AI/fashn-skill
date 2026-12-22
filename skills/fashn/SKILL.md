@@ -29,7 +29,7 @@ These apply to the MCP tools and the API alike:
 - It adds no steps you didn't ask for. Ask for an upscale, a transparent background, or variations explicitly.
 - Settings stated in the prompt (aspect ratio, size, duration, sound) override the matching parameters.
 - Images and videos are separate: the images tool or endpoint makes only images, the videos one only videos.
-- Use `generation_mode: "fast"` for drafts and `"quality"` with a higher `resolution` for final assets.
+- Use the default `1k` for drafts and a higher `resolution` for final assets.
 - One request takes up to 6 input images and makes up to 8 outputs. A bigger job needs several requests.
 
 Examples:
@@ -47,7 +47,7 @@ The FASHN MCP server runs the FASHN Agent for you; no API key handling or code n
 
 | Tool | What it does |
 |---|---|
-| `generate_images` | Runs Agent Images: `prompt`, `images`, `aspect_ratio`, `resolution`, `generation_mode`. Returns the run with results once it ends, or its `id` if still running after about 45 s |
+| `generate_images` | Runs Agent Images: `prompt`, `images`, `aspect_ratio`, `resolution`. Returns the run with results once it ends, or its `id` if still running after about 45 s |
 | `generate_videos` | Runs Agent Videos: `prompt`, `images`, `duration` (4 to 15 s), `resolution`, `aspect_ratio`, `audio`. Usually returns the run `id` |
 | `get_run` | Waits up to about 45 s for a run, then returns it. Call it again while the run is still processing. Free |
 | `get_credits` | The organization's credit balance |
@@ -82,7 +82,7 @@ Base URL `https://api.fashn.ai/v1`. Send `Authorization: Bearer $FASHN_API_KEY` 
 The body is top-level JSON (unknown fields are rejected with `400`):
 
 - Both: `prompt` (required, 1 to 10,000 chars), `images` (up to 6 public URLs or base64 data URIs, max 10 MB each, JPEG/PNG/WebP).
-- Images: `aspect_ratio`, `resolution` (`1k` default, `2k`, `3k`, `4k`), `generation_mode` (`fast`, `balanced` default, `quality`), `return_base64`.
+- Images: `aspect_ratio`, `resolution` (`1k` default, `2k`, `3k`, `4k`), `return_base64`.
 - Videos: `duration` (4 to 15 s, default `5`), `resolution` (`480p` default, `720p`, `1080p`), `aspect_ratio` (only for videos without a start image), `audio` (default: sound only if the prompt asks).
 
 **Prefer async + poll.** One image takes about 40 s and a video a few minutes; a large run can take 30 (images) or 40 (videos) minutes, which outlasts most HTTP client and serverless timeouts. Use the synchronous routes only for short scripts. In serverless apps, start the run in one request and poll from a job queue, or have the browser poll your own server endpoint (which calls FASHN server-side), or use a [webhook](#webhooks).
@@ -181,7 +181,7 @@ Skip polling by adding `?webhook_url=https://your-server.com/webhook` to the `/r
 
 ### Credits
 
-- **Images:** per generated image, by `generation_mode` × `resolution`: `fast` 1 at any size; `balanced` 1 / 2 / 3 / 3 and `quality` 2 / 3 / 4 / 4 at `1k` / `2k` / `3k` / `4k`. An upscale or background removal costs 1. At most 32 per request.
+- **Images:** per generated image, by `resolution`: 1 / 2 / 3 / 3 at `1k` / `2k` / `3k` / `4k`. An upscale or background removal costs 1. At most 24 per request.
 - **Videos:** 1 / 2 / 4 credits per second at `480p` / `720p` / `1080p`, sound included. At most 480 per request (8 videos, 15 s, `1080p`).
 - **Failed operations are not charged.** The exact total is the top-level `credits_used` (also the `X-Fashn-Credits-Used` header). Check the balance with `GET /v1/credits`.
 
