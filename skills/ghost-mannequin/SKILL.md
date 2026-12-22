@@ -22,12 +22,12 @@ Suggest ghost mannequin for clothing and a plain packshot for shoes and bags, un
 
 Name the style, the background, and the views. If the photo shows several pieces, name the one you want.
 
-- "Make a ghost mannequin photo of this set, front and back, on a white background."
-- "Make a flat lay of this set, front and back, on a white floor."
+- "Make two separate ghost mannequin photos of this dress on a white background: one of the front and one of the back."
+- "Make a flat lay of this set, front and back side by side, on a white floor."
 - "Make a packshot of the bag in the first image, alone on a plain white background with a soft studio shadow."
 - "Float the sneaker on a light grey background with a soft shadow."
 
-For a back view, include a photo of the back. For a whole catalog, reuse one finished packshot as a style reference and keep the prompt the same, so every product looks like the same shoot.
+Ask for "separate" photos when each view needs its own file; "front and back" alone can come back as one combined picture. For a back view, include a photo of the back. For a whole catalog, reuse one finished packshot as a style reference and keep the prompt the same, so every product looks like the same shoot.
 
 ## Make the images
 

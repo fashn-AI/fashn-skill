@@ -16,7 +16,7 @@ Both are Experimental. This skill covers two jobs:
 1. **Generate now** (the user wants images or videos in this conversation): use the **FASHN MCP** tools. See [Generate with the FASHN MCP](#generate-with-the-fashn-mcp).
 2. **Integrate** (the user wants FASHN in their app, script, or pipeline): write code against the **Agent API**. See [Integrate the Agent API](#integrate-the-agent-api).
 
-**Don't use the FASHN SDKs** (`fashn` on npm and PyPI). They are deprecated for now: don't install or recommend them, and write new code against the REST API. If a project already uses them, leave that code alone unless the user asks to migrate it.
+**Don't use the FASHN SDKs** (`fashn` on npm and PyPI). They cover only the older single-task endpoints and can't call the Agent API: don't install or recommend them, and write new code against the REST API. If a project already uses them, leave that code alone unless the user asks to migrate it.
 
 > Full parameters, limits, the error catalog, credit tables, and webhooks live in **[reference.md](reference.md)**. Load it when you need exact details.
 
@@ -26,6 +26,7 @@ These apply to the MCP tools and the API alike:
 
 - The Agent never asks a clarifying question; when a prompt is unclear, it guesses. State framing, background, pose, angle, and how many outputs.
 - Refer to input images by position ("the dress in Image 2", "the model in the first image") or by what they show. Order the `images` array to match.
+- For several files, say "separate images". "Front and back" alone can come back as one combined picture.
 - It adds no steps you didn't ask for. Ask for an upscale, a transparent background, or variations explicitly.
 - Settings stated in the prompt (aspect ratio, size, duration, sound) override the matching parameters.
 - Images and videos are separate: the images tool or endpoint makes only images, the videos one only videos.
@@ -82,8 +83,9 @@ Base URL `https://api.fashn.ai/v1`. Send `Authorization: Bearer $FASHN_API_KEY` 
 The body is top-level JSON (unknown fields are rejected with `400`):
 
 - Both: `prompt` (required, 1 to 10,000 chars), `images` (up to 6 public URLs or base64 data URIs, max 10 MB each, JPEG/PNG/WebP).
-- Images: `aspect_ratio`, `resolution` (`1k` default, `2k`, `3k`, `4k`), `return_base64`.
+- Images: `aspect_ratio`, `resolution` (`1k` default, `2k`, `3k`, `4k`), `output_format` (`png` default, `jpeg`), `return_base64`.
 - Videos: `duration` (4 to 15 s, default `5`), `resolution` (`480p` default, `720p`, `1080p`), `aspect_ratio` (only for videos without a start image), `audio` (default: sound only if the prompt asks).
+- Both: `max_steps` (1 to 20, default `20`). `1` is faster but skips the Agent's own check and retry.
 
 **Prefer async + poll.** One image takes about 40 s and a video a few minutes; a large run can take 30 (images) or 40 (videos) minutes, which outlasts most HTTP client and serverless timeouts. Use the synchronous routes only for short scripts. In serverless apps, start the run in one request and poll from a job queue, or have the browser poll your own server endpoint (which calls FASHN server-side), or use a [webhook](#webhooks).
 
@@ -170,14 +172,14 @@ outputs = [url for p in run["predictions"] if p["status"] == "completed" for url
 
 ### Handling the result
 
-- `predictions` lists **every operation in run order**, including intermediate steps, failed attempts, and calls refused for credits or concurrency. Use the entries with `status: "completed"`; each has `tool` (`generate-image`, `image-upscale`, `background-remove`, or `generate-video`), `results` (PNG or MP4 URLs), and `credits_used`. A multi-step request can return more images than the user asked for.
+- `predictions` lists **every operation in run order**, including intermediate steps, failed attempts, and calls refused for credits or concurrency. Use the entries with `status: "completed"`; each has `tool` (`generate-image`, `image-upscale`, `background-remove`, or `generate-video`), `results` (PNG, JPEG, or MP4 URLs), and `credits_used`. A multi-step request can return more images than the user asked for.
 - Run `status: "completed"` means **at least one** output was made, even if a later step failed. `failed` means none.
 - Failures: the status route returns HTTP 200 with `status: "failed"` and `error: { name, message }`: `NoImageGenerated` / `NoVideoGenerated` (wrong endpoint for the output, or an unclear prompt), `ImageLoadError`, `AgentTimeout`, or a runtime error like `ContentModerationError`. Pre-run errors (`400`, `401`, `429 RateLimitExceeded` / `OutOfCredits` / `ConcurrencyLimitExceeded`) have no `id`. See [Agent errors](reference.md#agent-errors).
 - Download outputs you need to keep; CDN links follow FASHN's [data retention](https://docs.fashn.ai/api-overview/data-retention-privacy). `return_base64` outputs are still stored on the CDN for three days.
 
 ### Webhooks
 
-Skip polling by adding `?webhook_url=https://your-server.com/webhook` to the `/run` route. FASHN POSTs the terminal status body (same shape as the status response) to that URL, retrying up to 5 times over about 5 minutes. There's no signature header, so treat the webhook only as a notification: fetch the run from `GET /v1/agent/status/{id}` (authenticated) before updating your app's state, make the handler idempotent, and respond 2xx fast.
+Skip polling by adding `?webhook_url=https://your-server.com/webhook` to the `/run` route. FASHN POSTs the terminal status body (same shape as the status response) to that URL, in up to 5 attempts over about 5 minutes. There's no signature header, so treat the webhook only as a notification: fetch the run from `GET /v1/agent/status/{id}` (authenticated) before updating your app's state, make the handler idempotent, and respond 2xx fast.
 
 ### Credits
 

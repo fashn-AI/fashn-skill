@@ -9,9 +9,9 @@ Create a person who doesn't exist to wear a brand's clothes, then use the same p
 
 ## Create a model
 
-Five details do most of the work: gender, ethnicity, age, hair, and body type. Add the outfit and background if the user has a preference. Plain basics make a good starting point.
+Five details do most of the work: gender, ethnicity, age, hair, and body type. Say the framing too, such as a portrait from the chest up or full body, or FASHN picks one. Add the outfit and background if the user has a preference. Plain basics make a good starting point.
 
-- "Create a model. She is an East Asian woman in her early twenties with a bob hairstyle and a slim build."
+- "Create a model. She is an East Asian woman in her early twenties with a bob hairstyle and a slim build. Portrait from the chest up, plain light gray background."
 - "Create a full-body catalog photo of a model wearing a plain white T-shirt and straight-leg jeans, standing front-facing against a clean light-gray background with even lighting."
 - "Create four different models for a streetwear campaign, each in a full-body shot against a plain studio background."
 

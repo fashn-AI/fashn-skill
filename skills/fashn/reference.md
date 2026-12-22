@@ -1,10 +1,10 @@
 # FASHN API Reference
 
-Reference for the FASHN REST API, centered on the [FASHN Agent API](#fashn-agent-api-experimental). The [single-task endpoints](#single-task-endpoints) are documented at the end for the few cases that still need them. Agent sections are checked against https://docs.fashn.ai/api-reference/agent-images and https://docs.fashn.ai/api-reference/agent-videos (Nov 2026). See [SKILL.md](SKILL.md) for the overview, the FASHN MCP tools, and integration code.
+Reference for the FASHN REST API, centered on the [FASHN Agent API](#fashn-agent-api-experimental). The [single-task endpoints](#single-task-endpoints) are documented at the end for the few cases that still need them. Agent sections are checked against https://docs.fashn.ai/api-reference/agent-images and https://docs.fashn.ai/api-reference/agent-videos (December 2026). See [SKILL.md](SKILL.md) for the overview, the FASHN MCP tools, and integration code.
 
 - **Base URL:** `https://api.fashn.ai/v1`
 - **Auth:** `Authorization: Bearer $FASHN_API_KEY` (key from https://app.fashn.ai/api)
-- **SDKs:** the `fashn` npm and PyPI packages are deprecated for now. Call the REST API directly.
+- **SDKs:** the `fashn` npm and PyPI packages cover only the single-task endpoints, not the Agent API. Call the REST API directly.
 
 ## FASHN Agent API (Experimental)
 
@@ -30,7 +30,9 @@ All parameters are **top-level JSON fields** (no `model_name` / `inputs` wrapper
 | `images` | (URL \| data URI)[] | | Up to 6, in the order the prompt refers to them. Default `[]` (prompt only) |
 | `aspect_ratio` | `1:1`\|`2:3`\|`3:2`\|`3:4`\|`4:3`\|`4:5`\|`5:4`\|`9:16`\|`16:9`\|`21:9` | | Default: Agent chooses (an edit keeps the source frame) |
 | `resolution` | `1k`\|`2k`\|`3k`\|`4k` | | ~1 / 4 / 9 / 16 MP. Default `1k`. Some images are made and billed at `2k` when `3k`/`4k` is requested |
-| `return_base64` | bool | | Results as `data:image/png;base64,...`. Images are **still stored on the CDN for three days**. Default `false` |
+| `output_format` | `png`\|`jpeg` | | Format of every image made. With `jpeg` there are no transparent images or background removal: a cutout request gets a plain white background. Default `png` |
+| `return_base64` | bool | | Results as data URIs in the `output_format`, e.g. `data:image/png;base64,...`. Images are **still stored on the CDN for three days**. Default `false` |
+| `max_steps` | int 1-20 | | Most rounds the Agent can take; each round starts operations, inspects images, or finishes. `1` runs one round with no self-check or retry: faster, for when you check the results yourself. Doesn't raise the 8-operation limit. Default `20` |
 
 What it can do: generate or edit images (try-on, product-to-model, model creation and swap, background changes, packshots, transparent images), upscale, and remove backgrounds. Each is one operation; the Agent inspecting its own results is not. It makes images only: a video request fails with `NoImageGenerated`.
 
@@ -54,6 +56,7 @@ An upscale or background removal costs 1. A request costs the sum of its operati
 | `resolution` | `480p`\|`720p`\|`1080p` | | Default `480p` |
 | `aspect_ratio` | `16:9`\|`9:16`\|`4:3`\|`3:4`\|`1:1` | | Only for videos made without a start image (a start-image video keeps that image's frame). Default: Agent chooses |
 | `audio` | bool | | `true` adds sound, `false` forces silence. Default: sound only if the prompt asks |
+| `max_steps` | int 1-20 | | Most rounds the Agent can take. `1` starts the videos in one round, with no retry. Doesn't raise the 8-video limit. Default `20` |
 
 Values stated in the prompt (duration, resolution, aspect ratio, sound) override these fields.
 
@@ -99,7 +102,7 @@ Sync response, async status (once terminal), and webhook body share one shape:
 ```
 
 - **`status`**: `completed` (at least one output made) | `failed` (none). While an async run is in progress, the status route returns `processing` with no partial results.
-- **`predictions`**: every operation in run order, including intermediate steps, failed generations, and calls refused for credits or concurrency. `tool` is `generate-image`, `image-upscale`, `background-remove`, or `generate-video`. `results` holds PNG or MP4 URLs (data URIs with `return_base64`), empty when failed. **Use the entries with `status: "completed"`.**
+- **`predictions`**: every operation in run order, including intermediate steps, failed generations, and calls refused for credits or concurrency. `tool` is `generate-image`, `image-upscale`, `background-remove`, or `generate-video`. `results` holds PNG, JPEG, or MP4 URLs (data URIs with `return_base64`), empty when failed. **Use the entries with `status: "completed"`.**
 - **`credits_used`**: total for the request; also in the `X-Fashn-Credits-Used` header. Each prediction carries its own.
 - The Agent's text is never returned.
 - A run ID that doesn't exist or belongs to another user returns `404`.
@@ -111,15 +114,16 @@ Sync response, async status (once terminal), and webhook body share one shape:
 | Input images | 6, max 10 MB each as base64, JPEG/PNG/WebP | same |
 | Prompt | 10,000 chars | 10,000 chars |
 | Operations per request | 8 | 8 videos |
+| Steps per request (`max_steps`) | 20 | 20 |
 | Window to start new operations | 15 min (request can run ~30 min total) | 20 min (~40 min total) |
 | Rate limit to start a run | 100 / 60 s | 100 / 60 s |
 | Rate limit on `/v1/agent/status` | 50 / 10 s | 50 / 10 s |
 
-Each running operation holds one slot of your concurrency limit. A request that reaches 8 operations stops and returns what it made; after the start window, it starts nothing new, waits for running operations, and returns (and bills) them.
+Each running operation holds one slot of your concurrency limit (6 per organization by default). A request that reaches 8 operations or its `max_steps` stops and returns what it made; after the start window, it starts nothing new, waits for running operations, and returns (and bills) them.
 
 ### Agent errors
 
-Before the run starts: the usual [API errors](#errors) with no `id`: `400 BadRequest` (too many images, base64 over 10 MB, prompt too long, bad `duration`, unknown field), `429 RateLimitExceeded`, `429 OutOfCredits`, `429 ConcurrencyLimitExceeded`. During a run, a generation refused with `OutOfCredits` / `ConcurrencyLimitExceeded` stops the run; running operations finish and are returned, and if nothing was made the run fails with that `429`.
+Before the run starts: the usual [API errors](#errors) with no `id`: `400 BadRequest` (too many images, base64 over 10 MB, prompt too long, bad `duration` or `max_steps`, unknown field), `429 RateLimitExceeded`, `429 OutOfCredits`, `429 ConcurrencyLimitExceeded`. During a run, a generation refused with `OutOfCredits` / `ConcurrencyLimitExceeded` stops the run; running operations finish and are returned, and if nothing was made the run fails with that `429`.
 
 A run that made no output fails with the run body (`status: "failed"`, `id`, `predictions`, `credits_used`). The sync route uses the HTTP code below; an async run returns the same body with HTTP `200` from the status route.
 
@@ -147,11 +151,11 @@ Base64 input images are stored privately while the run uses them and deleted aft
 - Example (catalog): `"Put each garment from images 2 to 4 on the model from image 1, one image per garment. Full body, front view, plain light gray studio background, the same pose and lighting in every image."`
 - Example (lookbook): `"Make a lookbook of four full body photos. Image 1 is the model, image 2 is the location, and images 3 to 6 are four outfits, one per look. Make look 1 first. Then make looks 2, 3 and 4, each one directly from look 1, in a different pose, head angle and expression. In every look, use the face from image 1, so the model matches image 1 exactly."` (2k, 2:3: about 8 credits.)
 - Example (video): `"The model turns slowly to show the dress from every side"` with one on-model image as the start frame.
-- More: https://docs.fashn.ai/getting-started/agent-quickstart and https://help.fashn.ai/usage-guides/prompting-in-fashn.
+- More: https://docs.fashn.ai/getting-started/agent-quickstart and https://help.fashn.ai/using-fashn/guides/prompting-in-fashn.
 
 ## Credits & pricing
 
-- Agent API: see the per-image and per-second tables in [Agent Images](#agent-images-v1agentimages) and [Agent Videos](#agent-videos-v1agentvideos). Single-task pricing scales with `generation_mode`, `resolution`, and `num_images`; current prices at https://fashn.ai/pricing#api.
+- Agent API: see the per-image and per-second tables in [Agent Images](#agent-images-v1agentimages) and [Agent Videos](#agent-videos-v1agentvideos). Single-task prices are in [Single-task credits](#single-task-credits). Plans: https://fashn.ai/pricing#api.
 - **Failed operations are not charged.**
 - Actual spend per call: the top-level `credits_used` field (Agent API) or the `x-fashn-credits-used` response header (both).
 - Balance: `GET /v1/credits` → `{ "credits": { "total": 234, "subscription": 100, "on_demand": 134 } }`. `subscription` credits reset each billing cycle and are spent before `on_demand`.
@@ -174,9 +178,10 @@ Base64 input images are stored privately while the run uses them and deleted aft
 |---|---|
 | `ImageLoadError` | Couldn't fetch/decode an input image. Ensure URLs are public with correct Content-Type; base64 includes the `data:image/...;base64,` prefix. |
 | `ContentModerationError` | Input flagged. Change the inputs or prompt (single-task `tryon-v1.6` also has `moderation_level`). Explicit/inappropriate imagery with real people is prohibited. |
-| `PoseError` | Body pose not detectable (try-on). Improve image quality per model-photo guidelines. |
+| `PoseError` | Body pose not detectable (`tryon-v1.6`). Improve image quality per model-photo guidelines. |
 | `InputValidationError` | Invalid/missing parameter combination (single-task, e.g. `reframe` needs `aspect_ratio`). |
 | `ThirdPartyError` / `3rdPartyProviderError` | Upstream provider refused/failed (often caption/content restrictions). Modify inputs and retry. |
+| `UnavailableError` | A needed service was temporarily overloaded or unavailable. Retry with backoff. |
 | `PipelineError` | Internal processing failure. Retry (free on failure); contact support with the prediction ID if it persists. |
 | `InternalServerError` | Unexpected server error. Retry. |
 
@@ -192,7 +197,7 @@ POST https://api.fashn.ai/v1/agent/images/run?webhook_url=https://your-server.co
 FASHN POSTs the terminal status body to that URL: the [Agent response](#agent-response) shape for `/v1/agent/images/run` and `/v1/agent/videos/run`, or the single-task envelope (`{ id, status, output, error }`) for `/v1/run`.
 
 - Delivered on terminal states only (`completed` / `failed`).
-- Failed deliveries (non-2xx) are retried up to **5 times** over **~5 minutes**.
+- Up to **5 attempts** (the first delivery and 4 retries), about 75 seconds apart, when your server returns a non-2xx or can't be reached. `X-Retry-Count` gives the retry number.
 - **No signature verification** is provided, so treat the callback only as a notification: confirm the run's state and results through the authenticated status route (`GET /v1/agent/status/{id}` or `GET /v1/status/{id}`) before acting on it. Make handlers **idempotent** and respond `2xx` quickly.
 
 ## Rate limits
@@ -243,15 +248,31 @@ Every job is `POST /v1/run` with a body of `{ model_name, inputs }`, then poll `
 
 Most generation endpoints share these optional fields:
 
-- `aspect_ratio`: one of `21:9`, `1:1`, `4:3`, `3:2`, `2:3`, `5:4`, `4:5`, `3:4`, `16:9`, `9:16`.
-- `generation_mode`: quality/speed tradeoff. Values are endpoint-specific: try-on is `balanced` | `quality`; most generative endpoints add `fast` (`fast` | `balanced` | `quality`).
-- `resolution`: `1k` (~1 MP) | `2k` (~4 MP) | `4k` (~16 MP).
+- `aspect_ratio`: `1:1`, `4:3`, `3:4`, `3:2`, `2:3`, `5:4`, `4:5`, `16:9`, or `9:16`, plus `21:9` on `model-create` and `reframe`. Only on the endpoints that list it below.
+- `generation_mode`: quality/speed tradeoff. `fast` | `balanced` | `quality`; chosen automatically when omitted. (`tryon-v1.6` uses `mode` instead.)
+- `resolution`: `1k` (~1 MP, default) | `2k` (~4 MP) | `4k` (~16 MP).
 - `num_images` (or `num_samples` on `tryon-v1.6`): 1-4 outputs.
 - `output_format`: `png` (lossless) | `jpeg` (smaller).
 - `return_base64`: `true` returns base64 instead of a CDN URL (not stored server-side; expires 60 min).
 - `seed`: integer `0` to `2^32-1` for reproducibility.
 
-Image inputs accept an **HTTPS URL or a base64 data-URI** (must include the prefix, e.g. `data:image/jpg;base64,<...>`).
+Image inputs accept an **HTTPS URL or a base64 data-URI** (must include the prefix, e.g. `data:image/jpeg;base64,<...>`), up to 30 MiB per image.
+
+Timing: about 10 s for `fast` at `1k`, 25 s for `balanced` at `2k`, and 55 s for `quality` at `4k`; a `face_reference` adds about 20 s.
+
+### Single-task credits
+
+Per output image, for `tryon-max`, `product-to-model`, `model-create`, `model-swap`, `face-to-model`, `edit`, and `reframe`:
+
+| `generation_mode` | `1k` | `2k` | `4k` |
+|---|---|---|---|
+| `fast` | 1 | 1 | 1 |
+| `balanced` | 1 | 1 | 2 |
+| `quality` | 2 | 2 | 3 |
+
+- A `face_reference` adds 2 credits per image (`product-to-model`, `model-create`, `model-swap`).
+- `tryon-v1.6` and `background-remove` cost 1 credit per image.
+- `image-to-video` costs 1 / 3 / 6 credits for 5 s and 2 / 6 / 12 for 10 s, at `480p` / `720p` / `1080p`.
 
 ---
 
@@ -259,22 +280,19 @@ Image inputs accept an **HTTPS URL or a base64 data-URI** (must include the pref
 
 #### Virtual Try-On (flagship): `tryon-max`
 
-Premium try-on for AI fashion photoshoots and publishable e-commerce content (PDPs, catalogs, marketing). Processing ~20-120s depending on mode/resolution.
+Premium try-on for AI fashion photoshoots and publishable e-commerce content (PDPs, catalogs, marketing).
 
 | Input | Type | Req | Notes |
 |---|---|---|---|
 | `model_image` | image | ✅ | Person to dress (identity/pose preserved) |
 | `product_image` | image | ✅ | Garment/accessory to place on the model |
 | `prompt` | string | | Tweaks, e.g. `"remove scarf"`, `"tuck in shirt"`, `"roll up sleeves"` |
-| `aspect_ratio` | enum | | See common list |
-| `generation_mode` | `balanced`\|`quality` | | Default auto-selected |
+| `generation_mode` | `fast`\|`balanced`\|`quality` | | Default auto-selected |
 | `resolution` | `1k`\|`2k`\|`4k` | | Default `1k` |
 | `num_images` | int 1-4 | | Default `1` |
 | `output_format` | `png`\|`jpeg` | | Default `png` |
 | `seed` | int | | Default `42` |
 | `return_base64` | bool | | Default `false` |
-
-**Credits** (× `num_images`): `balanced` → 1k:2 / 2k:3 / 4k:4 · `quality` → 1k:3 / 2k:4 / 4k:5.
 
 #### Virtual Try-On (legacy): `tryon-v1.6`
 
@@ -282,7 +300,7 @@ Fast, low-cost try-on from a single person + garment photo. Output 864×1296. Mo
 
 | Input | Type | Req | Notes |
 |---|---|---|---|
-| `model_image` | image | ✅ | Person; Models Studio users can pass `saved:<model_name>` |
+| `model_image` | image | ✅ | Person to dress |
 | `garment_image` | image | ✅ | Clothing item to try on |
 | `category` | `auto`\|`tops`\|`bottoms`\|`one-pieces` | | Default `auto` |
 | `garment_photo_type` | `auto`\|`flat-lay`\|`model` | | Optimizes for source photo type |
@@ -296,17 +314,20 @@ Fast, low-cost try-on from a single person + garment photo. Output 864×1296. Mo
 
 #### Product to Model: `product-to-model`
 
-Turns a product image into a person wearing it. **Standard mode** (no `model_image`) generates a new person; **try-on mode** (`model_image` provided) adds the product to that person and matches its aspect ratio.
+Generates a new image of a person wearing the product. To dress the person in an existing photo and keep its pose and background, use `tryon-max`; here a model's identity goes in `face_reference`.
 
 | Input | Type | Req | Notes |
 |---|---|---|---|
 | `product_image` | image | ✅ | Clothing, shoes, bags, accessories, etc. |
-| `model_image` | image | | Provide to enable try-on mode |
 | `prompt` | string | | Person/styling/background, e.g. `"man with tattoos, studio background"` |
 | `image_prompt` | image | | Inspiration image guiding pose/environment/lighting |
-| `aspect_ratio` | enum | | Standard mode only (ignored in try-on mode) |
+| `face_reference` | image | | Generated person resembles this face |
+| `face_reference_mode` | `match_base`\|`match_reference` | | Default `match_reference` (the reference's pose and expression); `match_base` follows the prompt more |
+| `background_reference` | image | | Backdrop for the generation; people in it are ignored |
+| `aspect_ratio` | enum | | Default: that of `background_reference`, else `image_prompt`, else `product_image` |
 | `generation_mode` | `fast`\|`balanced`\|`quality` | | |
 | `resolution` | `1k`\|`2k`\|`4k` | | |
+| `num_images` | int 1-4 | | |
 | `output_format` | `png`\|`jpeg` | | |
 | `seed` | int | | |
 | `return_base64` | bool | | |
@@ -339,7 +360,6 @@ Changes a model's identity (face, skin tone, hair) while preserving the outfit a
 | `prompt` | string | | Identity description (ethnicity, features, hair). Empty = random |
 | `face_reference` | image | | Swap to this specific identity |
 | `face_reference_mode` | `match_base`\|`match_reference` | | |
-| `aspect_ratio` | enum | | |
 | `generation_mode` | `fast`\|`balanced`\|`quality` | | |
 | `resolution` | `1k`\|`2k`\|`4k` | | |
 | `num_images` | int 1-4 | | |
@@ -355,11 +375,11 @@ Converts a headshot/selfie into a try-on-ready upper-body avatar, preserving fac
 |---|---|---|---|
 | `face_image` | image | ✅ | Headshot or selfie |
 | `prompt` | string | | Body-shape/styling guidance, e.g. `"athletic build"` |
-| `aspect_ratio` | enum | | Default `2:3`; vertical ratios look most natural |
+| `aspect_ratio` | enum | | `1:1`\|`4:5`\|`3:4`\|`2:3`\|`9:16` only. Default `2:3` |
 | `generation_mode` | `fast`\|`balanced`\|`quality` | | |
 | `resolution` | `1k`\|`2k`\|`4k` | | |
 | `num_images` | int 1-4 | | |
-| `output_format` | `png`\|`jpeg` | | Default `jpeg` |
+| `output_format` | `png`\|`jpeg` | | Default `png` |
 | `seed` | int | | |
 | `return_base64` | bool | | Default `false` |
 
@@ -373,7 +393,6 @@ Versatile post-processing: restyle, change views/poses, swap backgrounds, fix de
 | `prompt` | string | ✅ | Edit instruction, e.g. `"change the dress to red"` |
 | `mask` | image | | White (255) = edit region, black (0) = keep; for precise local edits |
 | `image_context` | image | | Extra visual context guiding the edit |
-| `aspect_ratio` | enum | | |
 | `generation_mode` | `fast`\|`balanced`\|`quality` | | |
 | `resolution` | `1k`\|`2k`\|`4k` | | |
 | `num_images` | int 1-4 | | |
@@ -383,13 +402,14 @@ Versatile post-processing: restyle, change views/poses, swap backgrounds, fix de
 
 #### Reframe: `reframe`
 
-Adjusts aspect ratio by intelligently outpainting (zoom-out) or cropping (zoom-in). Output ~1 MP. Returns an error if the source already matches the target within 2%.
+Adjusts aspect ratio by intelligently outpainting (zoom-out) or cropping (zoom-in). Fails with `InputValidationError` if the source already matches the target ratio.
 
 | Input | Type | Req | Notes |
 |---|---|---|---|
 | `image` | image | ✅ | Source |
 | `aspect_ratio` | enum | ✅ | Target ratio |
 | `generation_mode` | `fast`\|`balanced`\|`quality` | | |
+| `resolution` | `1k`\|`2k`\|`4k` | | |
 | `num_images` | int 1-4 | | |
 | `output_format` | `png`\|`jpeg` | | |
 | `seed` | int | | |
@@ -411,11 +431,9 @@ Animates a single image into a short fashion clip. `output` is an MP4 CDN URL.
 | Input | Type | Req | Notes |
 |---|---|---|---|
 | `image` | image | ✅ | Start frame |
-| `duration` | `5`\|`10` | | Seconds |
-| `resolution` | `480p`\|`720p`\|`1080p` | | |
-| `end_image` | image | | Final frame; only with `resolution: "1080p"` |
+| `duration` | `5`\|`10` | | Seconds. Default `5` |
+| `resolution` | `480p`\|`720p`\|`1080p` | | Default `1080p` |
+| `end_image` | image | | Final frame; the video moves from `image` to it |
 | `prompt` | string | | Short motion guidance; best left empty to auto-plan |
-| `negative_prompt` | string | | Motion/framing to avoid |
-| `seed` | int | | |
 
 ---
